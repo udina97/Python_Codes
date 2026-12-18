@@ -52,7 +52,7 @@ z_w = np.arange(0,nz)*dz
 #%%Load RAV data
 
 path = '/scratch/general/nfs1/u1450851/LES_Sims/'
-sim = 'simB_Patton2011_A'
+sim = 'simB_Patton2011'
 step = 136000
 time_ext = '30min'
 
@@ -324,6 +324,23 @@ fig.colorbar(
 fig.suptitle(sim,fontsize=12)
 plt.show()
 
+#%%Plot profiles of stress
+
+# shear_res = ((mom3D[:,:,:,14] - uvpnode2wnode(mom3D[:,:,:,0])*mom3D[:,:,:,2])**2 + (mom3D[:,:,:,15] - uvpnode2wnode(mom3D[:,:,:,1])*mom3D[:,:,:,2])**2)**(1/2)
+# shear_sgs = (mom3D[:,:,:,20]**2 + mom3D[:,:,:,21]**2)**(1/2)
+shear_res = ((mom3D[:,:,:,14] - uvpnode2wnode(mom3D[:,:,:,0])*mom3D[:,:,:,2])**2)**(1/2)
+shear_sgs = (mom3D[:,:,:,20]**2)**(1/2)
+shear_disp = (shear_res + shear_sgs) - np.mean(shear_res + shear_sgs,axis=(0,1))
+
+
+fig,axs = plt.subplots(1,1,tight_layout=True)
+
+axs.plot(np.mean(shear_res,axis=(0,1))/(np.mean(shear_res+shear_sgs,axis=(0,1))[0]),z_w,c='k')
+axs.plot(np.mean(shear_sgs,axis=(0,1))/(np.mean(shear_res+shear_sgs,axis=(0,1))[0]),z_w,c='r')
+# axs.plot(np.mean(shear_disp,axis=(0,1)),z_w,c='g')
+# axs.plot(np.mean(shear_res + shear_sgs + shear_disp,axis=(0,1)),z_w,c='b')
+
+plt.show()
 
 
 

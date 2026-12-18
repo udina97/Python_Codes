@@ -140,7 +140,7 @@ z_w = np.arange(0,nz)*dz
 #%%Load data
 
 path = '/scratch/general/nfs1/u1450851/LES_Sims/'
-sim = 'simB_Patton2011'
+sim = 'test_psiDYN_timing_psi1'
 step = 136000
 time_ext = '30min'
 

@@ -182,16 +182,16 @@ def load2decomp_initialcond_SC(folder, fs3D1, nx, ny, nz):
 
 #%%Load initial conditions
 
-nx = 128
-ny = 128
-nz = 128
+nx = 64
+ny = 64
+nz = 64
 
-lx = 5.120
-ly = 5.120
+# lx = 5.120
+# ly = 5.120
 lz = 2.048
 
-dx = lx/nx
-dy = ly/ny
+# dx = lx/nx
+# dy = ly/ny
 dz = lz/nz
 
 z_uvp = np.arange(0,nz)*dz + dz/2
@@ -200,7 +200,7 @@ z_w = np.arange(0,nz)*dz
 # path = '/uufs/chpc.utah.edu/common/home/calaf-group3/Giulia_research3/miscellaneous/'
 path = '/scratch/general/nfs1/u1450851/LES_Sims/'
 
-sim = 'simC_Patton2011'
+sim = 'test_pre_1'
 
 fs3D1 = ['u','v','w','T']
 

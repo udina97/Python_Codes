@@ -26,23 +26,23 @@ from loadData import load_momentum
 
 #%%Simulation parameters
 
-nx = 256
-ny = 256
-nz = 256
+nx = 64
+ny = 64
+nz = 64
 
 lx = 2000*np.pi
 ly = 2000*np.pi
-lz = 1000
+lz = 2048 #1000
 
 dx = lx/nx
 dy = ly/ny
 dz = lz/nz
 
-zi = 1000
+zi = 2048 #1000
 # zbl = 1099
-uscale = 1
+uscale = 0.043
 # wstar = 2.05
-# Tscale = 290
+Tscale = 300
 # qstar = 0.24
 x = np.arange(0,nx)*dx
 y = np.arange(0,ny)*dy
@@ -52,24 +52,24 @@ z_w = np.arange(0,nz)*dz
 #%%Load data
 
 path = '/scratch/general/nfs1/u1450851/LES_Sims/'
-sims = ['neut_9ms_256_Dear_Tdyn']#,'neut_9ms_64_Dear_Tdyn']#,'neut_9ms_64_Smag_Tfix','neut_9ms_64_Smag_T1hr','neut_9ms_64_Smag_T5hr']
+sims = ['hf_psi23_nonacc','hf_psi23_A_nonacc']#,'neut_9ms_64_Smag_Tfix','neut_9ms_64_Smag_T1hr','neut_9ms_64_Smag_T5hr']
 
-step = 936000
+step = 100000
 time_ext = '30min'
 bools = [False,False]
 
-cases = ['D']#,'F']
+cases = ['NA','A']
 # cases = sims
 
-mom3D = dict(); tke3D = dict(); mom2D = dict(); aniso3D = dict()#; sc3D = dict(); sc2D = dict()
+mom3D = dict(); tke3D = dict(); mom2D = dict(); aniso3D = dict(); sc3D = dict(); sc2D = dict()
 
-for i,case in enumerate(cases):
-    aniso3D[case] = xr.open_dataarray(path+sims[i]+'/data/Anisotropy/Data_Anisotropy_'+str(step)+'.nc').data
-    mom3D[case] = xr.open_dataarray(path+sims[i]+'/data/Momentum3D/Data_Momentum_'+str(time_ext)+'.nc').data
-    # sc3D[case] = xr.open_dataarray(path+sims[i]+'/data/Scalar3D/Data_Scalar_'+str(time_ext)+'.nc').data
-    tke3D[case] = xr.open_dataarray(path+sims[i]+'/data/TKE_SGS_3D/Data_tke_sgs_'+str(time_ext)+'.nc').data
-    # mom2D[case] = xr.open_dataarray(path+sims[i]+'/data/Momentum2D/Data_Momentum_2D_'+str(time_ext)+'.nc').data
-    # sc2D[case] = xr.open_dataarray(path+sims[i]+'/data/Scalar2D/Data_Scalar_2D_'+str(time_ext)+'.nc').data
+# for i,case in enumerate(cases):
+#     aniso3D[case] = xr.open_dataarray(path+sims[i]+'/data/Anisotropy/Data_Anisotropy_'+str(step)+'.nc').data
+#     mom3D[case] = xr.open_dataarray(path+sims[i]+'/data/Momentum3D/Data_Momentum_'+str(time_ext)+'.nc').data
+#     sc3D[case] = xr.open_dataarray(path+sims[i]+'/data/Scalar3D/Data_Scalar_'+str(time_ext)+'.nc').data
+#     tke3D[case] = xr.open_dataarray(path+sims[i]+'/data/TKE_SGS_3D/Data_tke_sgs_'+str(time_ext)+'.nc').data
+#     mom2D[case] = xr.open_dataarray(path+sims[i]+'/data/Momentum2D/Data_Momentum_2D_'+str(time_ext)+'.nc').data
+#     sc2D[case] = xr.open_dataarray(path+sims[i]+'/data/Scalar2D/Data_Scalar_2D_'+str(time_ext)+'.nc').data
 
 aniso_C = dict(); tke_C = dict(); mom_C = dict()
 
@@ -77,7 +77,32 @@ for i,case in enumerate(cases):
     aniso_C[case] = read_checkpoint_aniso(path+sims[i]+'/output_checkpoint/',[step],nx,ny,nz)
     tke_C[case] = read_checkpoint_tke(path+sims[i]+'/output_checkpoint/',[step],nx,ny,nz)
     # mom2D[case] = read_checkpoint_sfc_L(path+sims[i]+'/output_checkpoint/',[step],nx,ny)
-    mom_C[case] = read_checkpoint_mom(path+sims[i]+'/output_checkpoint/',[step],nx,ny,nz,bools[i])
+    mom_C[case] = read_checkpoint(path+sims[i]+'/output_checkpoint/',[step],nx,ny,nz,bools[i])
+
+#%%Plot checkpoint profiles for u,v,w,T
+
+fig,axs = plt.subplots(1,4,tight_layout=True,figsize=(10,4))
+
+axs[0].plot(np.mean(mom_C['NA']['u'][:,:,:nz]*uscale,axis=(0,1)),z_uvp,c='k')
+axs[0].plot(np.mean(mom_C['A']['u'][:,:,:nz]*uscale,axis=(0,1)),z_uvp,c='r')
+
+axs[1].plot(np.mean(mom_C['NA']['v'][:,:,:nz]*uscale,axis=(0,1)),z_uvp,c='k')
+axs[1].plot(np.mean(mom_C['A']['v'][:,:,:nz]*uscale,axis=(0,1)),z_uvp,c='r')
+
+axs[2].plot(np.mean(mom_C['NA']['w'][:,:,:nz]*uscale,axis=(0,1)),z_w,c='k')
+axs[2].plot(np.mean(mom_C['A']['w'][:,:,:nz]*uscale,axis=(0,1)),z_w,c='r')
+
+axs[3].plot(np.mean(mom_C['NA']['SC'][:,:,:nz]*Tscale,axis=(0,1)),z_uvp,c='k')
+axs[3].plot(np.mean(mom_C['A']['SC'][:,:,:nz]*Tscale,axis=(0,1)),z_uvp,c='r')
+
+axs[0].set_xlabel(r'$u$ [m/s]',fontsize=12)
+axs[1].set_xlabel(r'$v$ [m/s]',fontsize=12)
+axs[2].set_xlabel(r'$w$ [m/s]',fontsize=12)
+axs[3].set_xlabel(r'$T$ [K]',fontsize=12)
+
+axs[0].set_ylabel(r'$z$ [m]',fontsize=12)
+
+plt.show()
 
 #%%Compute anisotropy using RAV data
 
@@ -131,6 +156,38 @@ axs[1,0].set_ylabel(r'z [m]',fontsize=12)
 for i in range(len(axs)):
     axs[1,i].set_xlabel(r'x [m]',fontsize=12)
 
+plt.show()
+
+#%%Plot pdf of friction velocity
+
+def plot_field_pdfs(mom2D, cases, points=1000, bw_method=None):
+    """Plot a Gaussian KDE for each case on the same axes."""
+    fig, ax = plt.subplots(figsize=(7, 4))
+
+    for case in cases:
+        field = np.asarray(mom2D[case][:, :, 0])
+        values = field[np.isfinite(field)]
+
+        if values.size < 2 or np.ptp(values) == 0:
+            raise ValueError(
+                f"Case {case!r} must contain at least two distinct finite values"
+            )
+
+        kde = gaussian_kde(values, bw_method=bw_method)
+        x = np.linspace(values.min(), values.max(), points)
+        ax.plot(x, kde(x), linewidth=2, label=str(case))
+
+    ax.set(
+        xlabel="Field value",
+        ylabel="Probability density",
+        title="Gaussian KDE of field values",
+    )
+    ax.legend(title="Case")
+    ax.grid(alpha=0.25)
+    fig.tight_layout()
+    return fig, ax
+
+fig, ax = plot_field_pdfs(mom2D, cases)
 plt.show()
 
 #%%
@@ -430,18 +487,106 @@ def radial_power_spectrum(var_snap, zref, dx, dy, nbins=None):
 
     return power_mean, k_radial  # or return power_mean, k_radial
 
+from pathlib import Path
+import re
+
+_SNAPSHOT_NAME = re.compile(r"^snapshots_(\d+)\.dat$")
+
+def load_output4_snapshots(
+    path, nx, ny, nz, num_snapshots, start_iteration, num_scalars=1
+):
+    """Load velocity and scalar snapshots written by Fortran ``output4``.
+
+    ``output4`` writes the fields consecutively as ``u``, ``v``, ``w``, then
+    ``sc(:, :, :, 1)`` through ``sc(:, :, :, num_scalars)``.  All fields use
+    Fortran array order.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Directory containing ``snapshots_#########.dat`` files.
+    nx, ny, nz : int
+        Global grid dimensions of each snapshot.
+    num_snapshots : int
+        Number of snapshot files to load.
+    start_iteration : int
+        Files at this iteration and later are selected in increasing iteration
+        order.
+    num_scalars : int, default=1
+        Value of the Fortran ``nb_sc`` setting used when the snapshots were
+        written.
+
+    Returns
+    -------
+    u, v, w, sc : numpy.ndarray
+        ``u``, ``v``, and ``w`` have shape ``(nx, ny, nz, num_snapshots)``.
+        ``sc`` has shape ``(nx, ny, nz, num_scalars, num_snapshots)``.
+    """
+    dimensions = (nx, ny, nz)
+    if any(not isinstance(size, (int, np.integer)) or size <= 0 for size in dimensions):
+        raise ValueError("nx, ny, and nz must be positive integers")
+    if not isinstance(num_snapshots, (int, np.integer)) or num_snapshots <= 0:
+        raise ValueError("num_snapshots must be a positive integer")
+    if not isinstance(num_scalars, (int, np.integer)) or num_scalars <= 0:
+        raise ValueError("num_scalars must be a positive integer")
+
+    snapshot_dir = Path(path)
+    if not snapshot_dir.is_dir():
+        raise NotADirectoryError(f"Snapshot directory does not exist: {snapshot_dir}")
+
+    available = []
+    for file_path in snapshot_dir.iterdir():
+        match = _SNAPSHOT_NAME.match(file_path.name)
+        if match and int(match.group(1)) >= start_iteration:
+            available.append((int(match.group(1)), file_path))
+    available.sort(key=lambda item: item[0])
+    if len(available) < num_snapshots:
+        raise FileNotFoundError(
+            f"Requested {num_snapshots} snapshots from iteration {start_iteration}, "
+            f"but found only {len(available)} in {snapshot_dir}"
+        )
+
+    count_per_field = nx * ny * nz
+    fields_per_snapshot = 3 + num_scalars
+    expected_bytes = fields_per_snapshot * count_per_field * np.dtype("<f8").itemsize
+    u = np.empty((*dimensions, num_snapshots), dtype=np.float64, order="F")
+    v = np.empty_like(u, order="F")
+    w = np.empty_like(u, order="F")
+    sc = np.empty((*dimensions, num_scalars, num_snapshots), dtype=np.float64, order="F")
+
+    for time_index, (_, file_path) in enumerate(available[:num_snapshots]):
+        if file_path.stat().st_size != expected_bytes:
+            raise ValueError(
+                f"Unexpected size for {file_path}: expected {expected_bytes} bytes "
+                f"for {fields_per_snapshot} ({nx}, {ny}, {nz}) float64 fields"
+            )
+
+        values = np.fromfile(str(file_path), dtype="<f8")
+        u[..., time_index] = values[:count_per_field].reshape(dimensions, order="F")
+        v[..., time_index] = values[count_per_field : 2 * count_per_field].reshape(
+            dimensions, order="F"
+        )
+        w[..., time_index] = values[2 * count_per_field : 3 * count_per_field].reshape(
+            dimensions, order="F"
+        )
+        sc[..., time_index] = values[3 * count_per_field :].reshape(
+            (*dimensions, num_scalars), order="F"
+        )
+
+    return u, v, w, sc
+
 #%%Load Snapshot data
 
-sim = 'neut_9ms_64_Dear_Tdyn'
+sim = 'test_psi23_timing_v2'
 path = '/scratch/general/nfs1/u1450851/LES_Sims/'
 
 nx = 64
 ny = 64
 nz = 64
 
-lx = 2000*np.pi
-ly = 2000*np.pi
-lz = 1000
+lx = 5120 #2000*np.pi
+ly = 5120 #2000*np.pi
+lz = 2048
 
 dx = lx/nx
 dy = ly/ny
@@ -453,9 +598,9 @@ z_uvp = np.arange(0,nz)*dz + dz/2
 z_w = np.arange(0,nz)*dz
 
 nsnap = 10
-snap_start = 937000
+snap_start = 120000
 
-u,v,w = load_output3_snapshots(path+sim+'/output_snap/', nx, ny, nz, nsnap, snap_start)
+u,v,w,sc = load_output4_snapshots(path+sim+'/output_snap/', nx, ny, nz, nsnap, snap_start)
 
 #%%Load RAV data to compute ustar
 
@@ -487,7 +632,8 @@ plt.show()
 #%%Compute spatial spectra at a given height
 
 Spectra = 0
-levels = [1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61]#,63]
+# levels = [1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61]#,63]
+levels = [5,30,50]
 cmap = plt.colormaps['viridis']
 c = cmap(np.linspace(0,1,len(levels)))
 fig,axs = plt.subplots(1,1,tight_layout=True)

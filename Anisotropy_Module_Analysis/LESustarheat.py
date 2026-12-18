@@ -4,10 +4,11 @@
 With --snapshot-step, replay one sm_wallstress_flux call using its snapshot,
 surface checkpoint, and anisotropy checkpoint. Without that option, retain the
 multi-snapshot averaging analysis. The default unstable anisotropy scalings
-match the current surface_module.f90: momentum and heat psi have separate
-roughness-dependent ceilings, with no stability-based cutoff. The standard
-Brutsaert law is unchanged. The optional clipped momentum mode is retained
-only to reproduce the earlier comparison.
+use separate roughness-dependent psi ceilings. The psi23 option matches
+surface_module.f90_psi23: both unstable anisotropic psi functions are capped
+at 2.3, with momentum phi set to 1 and heat phi held at its crossing value.
+The older stability-clipped mode is retained only for comparison. The
+standard Brutsaert law is unchanged.
 """
 
 from __future__ import annotations
@@ -28,7 +29,10 @@ KAPPA = 0.4
 G = 9.81
 NPNT = 100  # compute_phi_anisotropy in surface_module.f90
 PSI_MARGIN = 0.1
+FIXED_PSI_LIMIT = 2.3
 UNSTABLE_LOG_SPACING = 0.05
+VERSION_LABELS = {"extended": "dynamic_psi", "psi23": "fixed_psi_2p3",
+                  "clipped": "clipped_phi_m"}
 
 
 def read_namelist(path: Path) -> dict[str, str]:
@@ -111,6 +115,18 @@ def bruts_psi_m(y: np.ndarray) -> np.ndarray:
             + psi_zero)
 
 
+def unstable_psi_limits(version: str, dynamic_m: float,
+                        dynamic_h: float) -> tuple[float, float | None]:
+    """Return the actual unstable anisotropic psi ceilings for one mode."""
+    if version == "extended":
+        return dynamic_m, dynamic_h
+    if version == "psi23":
+        return FIXED_PSI_LIMIT, FIXED_PSI_LIMIT
+    if version == "clipped":
+        return float(bruts_psi_m(np.array([0.41 ** -3]))[0]), None
+    raise ValueError(f"Unknown unstable scaling version: {version}")
+
+
 def standard_psi(L: np.ndarray, flux: np.ndarray, dz_nd: float) -> tuple[np.ndarray, np.ndarray]:
     psim = np.zeros_like(L)
     psih = np.zeros_like(L)
@@ -139,9 +155,9 @@ def integrate_phi(z: np.ndarray, phi: np.ndarray) -> np.ndarray:
     return integral
 
 
-def dynamic_unstable_phi_psi(zeta: np.ndarray, yb: np.ndarray,
-                             psi_limit: float, *, heat: bool
-                             ) -> tuple[np.ndarray, np.ndarray]:
+def capped_unstable_phi_psi(zeta: np.ndarray, yb: np.ndarray,
+                            psi_limit: float, *, heat: bool
+                            ) -> tuple[np.ndarray, np.ndarray]:
     """Integrate unstable phi as in surface_module.f90, returning psi and phi.
 
     The first 100-point interval preserves integrate_phi's zero-start rule.
@@ -274,15 +290,19 @@ def aniso_psi(L: np.ndarray, flux: np.ndarray, yb: np.ndarray,
         ybmin = np.maximum(yb0, 0.1)
         if unstable:
             zeta = 0.5 * dz_nd / l
-            if unstable_phi_m_version == "extended":
+            if unstable_phi_m_version in ("extended", "psi23"):
                 log_m = np.log((0.5*dz_nd)/z0m_nd)
                 log_h = np.log((0.5*dz_nd)/z0h_nd)
-                if min(log_m, log_h) <= PSI_MARGIN:
-                    raise ValueError("Unstable wall-law logarithms must exceed the 0.1 psi margin")
-                pm, _phi_m = dynamic_unstable_phi_psi(
-                    zeta, yb0, log_m - PSI_MARGIN, heat=False)
-                ph, _phi_h = dynamic_unstable_phi_psi(
-                    zeta, yb0, log_h - PSI_MARGIN, heat=True)
+                limit_m = (log_m - PSI_MARGIN if unstable_phi_m_version == "extended"
+                           else FIXED_PSI_LIMIT)
+                limit_h = (log_h - PSI_MARGIN if unstable_phi_m_version == "extended"
+                           else FIXED_PSI_LIMIT)
+                if min(log_m - limit_m, log_h - limit_h) <= 0:
+                    raise ValueError("Unstable psi ceiling must be below both wall-law logarithms")
+                pm, _phi_m = capped_unstable_phi_psi(
+                    zeta, yb0, limit_m, heat=False)
+                ph, _phi_h = capped_unstable_phi_psi(
+                    zeta, yb0, limit_h, heat=True)
             elif unstable_phi_m_version == "clipped":
                 # Retained only to reproduce the older stability-clipped plot.
                 pm = clipped_unstable_psi_m(zeta, yb0)
@@ -756,8 +776,9 @@ def plot_snapshot_ustar(standard: np.ndarray, anisotropic: np.ndarray,
                           (difference, comparison_anisotropic-standard))
         shared_pdf_limits(axes[1, 3], ratio_bins,
                           (ratio, other_ratio))
-    suffix = (" (clipped unstable $\\phi_m$)" if version_label == "clipped"
-              else " (dynamic unstable $\\psi$ limits)")
+    suffix = (" (clipped unstable $\\phi_m$)" if version_label == "clipped" else
+              " (fixed unstable $\\psi_m,\\psi_h\\leq 2.3$)" if version_label == "psi23" else
+              " (dynamic unstable $\\psi$ limits)")
     scale_note = (" (previous plot scales)" if reference_fields is not None else
                   " (shared scales)" if comparison_anisotropic is not None else "")
     fig.suptitle(title_override if title_override is not None else
@@ -887,13 +908,16 @@ def main() -> None:
     parser.add_argument("--end-step", type=int, default=146010)
     parser.add_argument("--anisotropy-level", type=int, default=5,
                         help="1-based vertical grid point for yB (default: 5)")
-    parser.add_argument("--unstable-phi-m-version", choices=("extended", "clipped", "both"),
+    parser.add_argument("--unstable-phi-m-version",
+                        choices=("extended", "psi23", "clipped", "both"),
                         default="extended",
-                        help="Current dynamic-psi law, earlier stability-clipped law, or both for averaging")
+                        help="Dynamic psi, fixed 2.3 psi, older stability-clipped law, or both older modes")
     parser.add_argument("--reference-fields", type=Path, default=None,
                         help="Saved extended-law snapshot fields supplying fixed plot scales for clipped mode")
     parser.add_argument("--output-dir", type=Path, default=None,
                         help="Destination for snapshot or averaged fields and plots")
+    parser.add_argument("--mean-comparison-fields", type=Path, default=None,
+                        help="Saved mean_ustar_fields.npz supplying shared scales for an averaged plot")
     args = parser.parse_args()
     if args.start_step > args.end_step:
         parser.error("--start-step must not exceed --end-step")
@@ -922,6 +946,8 @@ def main() -> None:
     if args.snapshot_step is not None:
         if args.unstable_phi_m_version == "both":
             parser.error("--unstable-phi-m-version both is only supported for averaging")
+        if args.mean_comparison_fields is not None:
+            parser.error("--mean-comparison-fields is only supported for averaging")
         step = args.snapshot_step
         snap = args.sim_dir / "output_snap" / f"snapshots_{step:09d}.dat"
         surface_path = checkpoint / f"checkpoint_wsc_{step:09d}_sfc"
@@ -934,9 +960,8 @@ def main() -> None:
             raise ValueError("Selected snapshot precedes active-scalar initialization")
         if args.output_dir is None:
             args.output_dir = (Path(__file__).resolve().parent / "LESustarheat_output" /
-                               (f"snapshot_{step:09d}_yB_level_{level:02d}_dynamic_psi"
-                                if args.unstable_phi_m_version == "extended" else
-                                f"snapshot_{step:09d}_yB_level_{level:02d}_clipped_phi_m"))
+                               f"snapshot_{step:09d}_yB_level_{level:02d}_"
+                               f"{VERSION_LABELS[args.unstable_phi_m_version]}")
         u, v, _w, sc = read_fields(snap, (nx, ny, nz), 4)
         surface = read_surface(surface_path, nx, ny)
         yb = read_yb(yb_path, nx, ny, nz, level)
@@ -977,6 +1002,8 @@ def main() -> None:
                 args.output_dir, step, level, reference_fields,
                 args.unstable_phi_m_version,
                 filename="snapshot_ustar_comparison_previous_scales.png")
+        psi_limit_m, psi_limit_h = unstable_psi_limits(
+            args.unstable_phi_m_version, dynamic_psi_m_limit, dynamic_psi_h_limit)
         summary = {"simulation": str(args.sim_dir), "snapshot_step": step,
                    "replayed_wall_call_step": step+1,
                    "anisotropy_checkpoint": str(yb_path),
@@ -986,13 +1013,17 @@ def main() -> None:
                    "comparison_is_counterfactual": True,
                    "anisotropy_surface_level": level,
                    "run_anisotropy_surface_level": run_level,
-                   "unstable_anisotropic_phi_m_version": (
-                       "dynamic_psi" if args.unstable_phi_m_version == "extended" else "clipped"),
-                   "unstable_anisotropic_psi_m_limit": (
-                       dynamic_psi_m_limit if args.unstable_phi_m_version == "extended"
-                       else float(bruts_psi_m(np.array([0.41 ** -3]))[0])),
-                   "unstable_anisotropic_psi_h_limit": (
-                       dynamic_psi_h_limit if args.unstable_phi_m_version == "extended" else None),
+                   "unstable_anisotropic_phi_m_version": VERSION_LABELS[args.unstable_phi_m_version],
+                   "unstable_anisotropic_psi_m_limit": psi_limit_m,
+                   "unstable_anisotropic_psi_h_limit": psi_limit_h,
+                   "momentum_cells_at_psi_ceiling": (
+                       int(np.count_nonzero(np.isclose(anisotropic["psi_m"],
+                                                           psi_limit_m, rtol=0, atol=1e-9)))
+                       if args.unstable_phi_m_version != "clipped" else None),
+                   "heat_cells_at_psi_ceiling": (
+                       int(np.count_nonzero(np.isclose(anisotropic["psi_h"],
+                                                           psi_limit_h, rtol=0, atol=1e-9)))
+                       if psi_limit_h is not None else None),
                    "momentum_cells_at_dynamic_psi_ceiling": (
                        int(np.count_nonzero(np.isclose(anisotropic["psi_m"],
                                                            dynamic_psi_m_limit, rtol=0, atol=1e-9)))
@@ -1011,11 +1042,8 @@ def main() -> None:
         return
     if args.output_dir is None:
         args.output_dir = (Path(__file__).resolve().parent / "LESustarheat_output" /
-                           (f"mean_{args.start_step:09d}_{args.end_step:09d}_yB_level_{level:02d}_dynamic_psi"
-                            if args.unstable_phi_m_version == "extended" else
-                            f"mean_{args.start_step:09d}_{args.end_step:09d}_yB_level_{level:02d}_clipped_phi_m"
-                            if args.unstable_phi_m_version == "clipped" else
-                            f"mean_{args.start_step:09d}_{args.end_step:09d}_yB_level_{level:02d}_both"))
+                           f"mean_{args.start_step:09d}_{args.end_step:09d}_yB_level_{level:02d}_"
+                           f"{VERSION_LABELS.get(args.unstable_phi_m_version, 'both')}")
     steps = available_steps(args.sim_dir, args.start_step, args.end_step)
     if not steps:
         raise FileNotFoundError(f"No snapshots in {args.sim_dir / 'output_snap'} between "
@@ -1058,14 +1086,25 @@ def main() -> None:
     anisotropic_means = {version: anisotropic_sums[version] / len(steps)
                          for version in versions}
     yb_mean = yb_sum / len(steps)
+    external_comparison = None
+    if args.mean_comparison_fields is not None:
+        if len(versions) != 1:
+            parser.error("--mean-comparison-fields requires one unstable formulation")
+        with np.load(args.mean_comparison_fields) as saved:
+            if not np.array_equal(saved["snapshot_steps"], np.asarray(steps)):
+                raise ValueError("Mean comparison fields use different snapshot steps")
+            if not np.allclose(saved["ustar_standard_mean"], standard_mean,
+                               rtol=0, atol=1e-12):
+                raise ValueError("Mean comparison fields use a different standard ustar")
+            external_comparison = saved["ustar_anisotropic_mean"].copy()
     summaries = {}
     for version in versions:
-        label = "dynamic_psi" if version == "extended" else "clipped_phi_m"
+        label = VERSION_LABELS[version]
         version_output = args.output_dir / label if len(versions) > 1 else args.output_dir
         version_output.mkdir(parents=True, exist_ok=True)
         anisotropic_mean = anisotropic_means[version]
         comparison_anisotropic = (anisotropic_means[next(v for v in versions if v != version)]
-                                  if len(versions) > 1 else None)
+                                  if len(versions) > 1 else external_comparison)
         comparison_metrics = plot_snapshot_ustar(
             standard_mean, anisotropic_mean, number(cfg, "lx"), number(cfg, "ly"),
             version_output, steps[-1], level, version_label=version,
@@ -1101,6 +1140,8 @@ def main() -> None:
         np.savez_compressed(version_output / "snapshot_ustar_difference_fields.npz",
                             snapshot_steps=np.asarray(steps),
                             ustar_anisotropic_minus_standard=snapshot_differences[version])
+        psi_limit_m, psi_limit_h = unstable_psi_limits(
+            version, dynamic_psi_m_limit, dynamic_psi_h_limit)
         summary = {"simulation": str(args.sim_dir),
                    "snapshot_steps": steps,
                    "number_of_snapshots": len(steps),
@@ -1111,11 +1152,10 @@ def main() -> None:
                    "anisotropy_surface_level": level,
                    "run_anisotropy_surface_level": run_level,
                    "unstable_anisotropic_phi_m_version": label,
-                   "unstable_anisotropic_psi_m_limit": (
-                       dynamic_psi_m_limit if version == "extended" else
-                       float(bruts_psi_m(np.array([0.41 ** -3]))[0])),
-                   "unstable_anisotropic_psi_h_limit": (
-                       dynamic_psi_h_limit if version == "extended" else None),
+                   "unstable_anisotropic_psi_m_limit": psi_limit_m,
+                   "unstable_anisotropic_psi_h_limit": psi_limit_h,
+                   "shared_plot_scales_from": (str(args.mean_comparison_fields)
+                                               if external_comparison is not None else None),
                    "difference_definition": "mean anisotropic minus mean standard",
                    "comparison_plot_ratio_definition": "mean standard divided by mean anisotropic",
                    "units": {"ustar": "m/s"},

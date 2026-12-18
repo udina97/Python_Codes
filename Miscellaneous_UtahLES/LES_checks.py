@@ -13,22 +13,22 @@ import numpy as np
 
 os.chdir('/uufs/chpc.utah.edu/common/home/u1450851/Python_Codes/functions/')
 
-from LES_check_functions import log_u_profile, check_mke, check_ustar, tau_wall_profile, plot_u_2D_xy, plot_u_2D_xz, plot_ustar_2D, plot_T_2D, plot_sfcval, plot_test
+from LES_check_functions import log_u_profile, check_mke,check_wT, check_ustar, tau_wall_profile, plot_u_2D_xy, plot_u_2D_xz, plot_ustar_2D, plot_T_2D, plot_sfcval, plot_test
 
 #%% Set path to DataMomentum.nc and running_diagnostics.txt files
-sim = 'neut_9ms_256_Dear_Tdyn'
+sim = 'H_9_64_A'
 path_diag = '/scratch/general/nfs1/u1450851/LES_Sims/'+sim+'/'
 # path_RAV = '/scratch/general/nfs1/u1450851/LES_Sims/anisotropy/output_RAV/'
 # path_TKE = '/scratch/general/nfs1/u1450851/tke_test/output_tke_3D/'
 
 #%% Define domain shape and grid resolution
 
-Nx = 256
-Ny = 256
-Nz = 256
-Lx = 2*np.pi
-Ly = 2*np.pi
-Lz = 1
+Nx = 64
+Ny = 64
+Nz = 64
+# Lx = 2*np.pi
+# Ly = 2*np.pi
+# Lz = 1
 nRAV = 1
 Iter = 10000
 u_scale = 0.4
@@ -45,6 +45,10 @@ plot2 = check_mke(path_diag,nRAV,Iter)
 #%% Plot time series of ustar for convergence checking
 
 plot3 = check_ustar(path_diag,nRAV,Iter)
+
+#%% Plot time series of surface heat flux
+
+plot4 = check_wT(path_diag,nRAV,Iter)
 
 #%% Plot vertical profile of <tau_wall>
 

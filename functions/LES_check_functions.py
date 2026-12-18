@@ -142,6 +142,48 @@ def check_ustar(path,nRAV,Iter):
     return fig
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+def check_wT(path,nRAV,Iter):
+    """
+    Plot time series of wT 
+
+    Parameters
+    ----------
+    path : path to Running diagnostics .txt file
+
+    Returns
+    -------
+    Plot of wT vs time
+
+    """
+    
+    import numpy as np
+    import os
+    import matplotlib
+    from matplotlib import pyplot as plt
+    from matplotlib import ticker as mticker
+    plt.rcParams['figure.dpi'] = 300
+    
+    os.chdir(path)
+    diagnostics = np.genfromtxt('running_diagnostics.txt')
+    
+    mean_wT = np.mean(diagnostics[-nRAV*Iter:-1,6])
+    
+    fig,ax = plt.subplots(figsize=(8,6),tight_layout=True)
+    ax.plot(diagnostics[:,0],diagnostics[:,6])
+    ax.axvline(max(diagnostics[:,0]),color='grey', ls='--')
+    ax.axvline(max(diagnostics[:,0])-nRAV*Iter,color='grey', ls='--')
+    ax.axhline(mean_wT, color='grey', ls='--')
+    ax.set_title('Check $wT_0$ for convergence')
+    ax.set_xlabel(r'Iteration Step')
+    ax.set_ylabel(r'$wT_0$')
+    ax.xaxis.set_major_locator(plt.MaxNLocator(6))
+    # ax.set_xticks(np.arange(0,max(diagnostics[:,0])+50000,100000))
+    plt.show()
+    
+    return fig
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     
 def tau_wall_profile(Nx,Ny,Nz,Lz,path,data_name):
     """
